@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yapılacaklar Listesi</title>
+    <!-- Tailwind CSS'i yüklüyoruz -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- iPhone'da tam ekran web uygulaması gibi görünmesi için ayarlar -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="To-Do">
+    <link rel="apple-touch-icon" href="https://placehold.co/180x180/4f46e5/ffffff?text=☑&font=inter">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        /* Dokunma gecikmesini kaldırma (daha hızlı tepki) */
+        button, input {
+            touch-action: manipulation;
+        }
+        /* Takvim hücrelerinin minimum yüksekliği (daha kompakt) */
+        .calendar-cell {
+            min-height: 30px;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+
+    <!-- Görev Detay Modalı (Başlangıçta Gizli) -->
+    <div id="task-details-modal" class="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm flex justify-center items-center p-4 z-50 hidden">
+        <div id="modal-content" class="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-sm p-6">
+            <!-- Modal Başlık -->
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-semibold text-indigo-600 dark:text-indigo-400">Görev Detayı</h3>
+                <button id="modal-close-button" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            
+            <!-- Modal İçerik -->
+            <div class="space-y-4">
+                <p id="modal-task-time" class="text-sm text-gray-500 dark:text-gray-400"></p>
+                <p id="modal-task-text" class="text-lg text-gray-800 dark:text-gray-200 break-words"></p>
+                
+                <!-- Eylem Butonları -->
+                <button id="modal-complete-button" class="w-full text-left p-3 rounded-lg bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-800">
+                    Görevi Tamamla / Geri Al
+                </button>
+                <button id="modal-breakdown-button" class="w-full text-left p-3 rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-800">
+                    ✨ Alt Görevlere Ayır
+                </button>
+                <button id="modal-delete-button" class="w-full text-left p-3 rounded-lg bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-800">
+                    Sil
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ANA EKRAN KAPSAYICI -->
+    <!-- Sayfa artık normal kaydırılabilir. -->
+    <div class="container mx-auto max-w-7xl p-4 pt-10">
+        
+        <!-- Başlık -->
+        <header class="mb-6 text-center">
+            <h1 class="text-4xl font-bold text-indigo-600 dark:text-indigo-400">Yapılacaklar Listem</h1>
+            <p class="text-gray-600 dark:text-gray-400 mt-2">Görevlerini yönet ve organize ol.</p>
+        </header>
+
+        <!-- Yeni Görev Ekleme Formu (Sayfa ile birlikte kayar) -->
+        <form id="task-form" class="mb-6 space-y-3 p-4 bg-white dark:bg-gray-800 rounded-lg shadow-md">
+            <input 
+                type="text" 
+                id="task-input" 
+                placeholder="Yeni bir görev ekle..." 
+                class="w-full p-4 bg-gray-100 dark:bg-gray-700 border-none rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-lg"
+                autocomplete="off"
+            >
+            <div class="flex flex-col sm:flex-row gap-3">
+                <input 
+                    type="date" 
+                    id="task-date"
+                    class="flex-grow p-3 bg-gray-100 dark:bg-gray-700 border-none rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-lg"
+                >
+                <input 
+                    type="time" 
+                    id="task-start-time"
+                    step="1800" 
+                    class="flex-grow p-3 bg-gray-100 dark:bg-gray-700 border-none rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-lg"
+                    title="Başlangıç Saati"
+                >
+                <input 
+                    type="time" 
+                    id="task-end-time"
+                    step="1800" 
+                    class="flex-grow p-3 bg-gray-100 dark:bg-gray-700 border-none rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-lg"
+                    title="Bitiş Saati"
+                >
+                <button 
+                    type="submit" 
+                    class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold p-3 px-6 rounded-lg transition-colors duration-200"
+                >
+                    Ekle
+                </button>
+            </div>
+        </form>
+
+        <!-- Yükleme ve Hata Göstergeleri (Formun altında) -->
+        <div id="loading-indicator" class="text-center text-indigo-500 dark:text-indigo-300 my-4 p-3 bg-indigo-100 dark:bg-gray-800 rounded-lg shadow hidden">
+            <p class="font-semibold">✨ Akıllı Asistan çalışıyor...</p>
+            <p class="text-sm">Görevleriniz alt adımlara ayrılıyor.</p>
+        </div>
+        <div id="error-message" class_name="text-center text-red-700 dark:text-red-400 my-4 p-3 bg-red-100 dark:bg-gray-800 rounded-lg shadow hidden">
+            <!-- Hata mesajı buraya gelecek -->
+        </div>
+
+        <!-- Takvim Navigasyonu -->
+        <!-- 'sticky top-0 z-30' eklendi. Sayfa kayınca bu başlık üste yapışacak. -->
+        <div id="calendar-nav" class="sticky top-0 z-30 flex justify-between items-center mb-4 p-4 bg-white dark:bg-gray-800 rounded-lg shadow">
+            <button id="prev-week-button" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <h2 id="current-week-display" class="text-xl font-semibold text-indigo-600 dark:text-indigo-400"></h2>
+            <button id="next-week-button" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+        </div>
+
+        <!-- Görev Listesi Kapsayıcısı -->
+        <!-- h-[70vh] eklendi. Takvim alanı kendi içinde kaydırılabilir. -->
+        <main id="calendar-scroll-area" class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-auto h-[70vh]">
+            <!-- Izgara (Grid) bu kaydırma alanının içinde -->
+            <div id="calendar-grid" class="grid" style="grid-template-columns: 60px repeat(7, minmax(120px, 1fr));">
+                <!-- JS Takvimi Buraya Dolduracak -->
+            </div>
+        </main>
+        
+    </div>
+        <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const taskForm = document.getElementById('task-form');
+            const taskInput = document.getElementById('task-input');
+            const taskDate = document.getElementById('task-date');
+            const taskStartTime = document.getElementById('task-start-time');
+            const taskEndTime = document.getElementById('task-end-time');
+            
+            // Sadece 1 adet kaydırma alanı ve 1 adet ızgara
+            const calendarScrollArea = document.getElementById('calendar-scroll-area');
+            const calendarGrid = document.getElementById('calendar-grid');
+            
+            const loadingIndicator = document.getElementById('loading-indicator');
+            const errorMessage = document.getElementById('error-message');
+            
+            // Takvim Navigasyon Elemanları
+            const prevWeekButton = document.getElementById('prev-week-button');
+            const nextWeekButton = document.getElementById('next-week-button');
+            const currentWeekDisplay = document.getElementById('current-week-display');
+
+            // Modal Elemanları
+            const modal = document.getElementById('task-details-modal');
+            const modalContent = document.getElementById('modal-content');
+            const modalCloseButton = document.getElementById('modal-close-button');
+            const modalTaskTime = document.getElementById('modal-task-time');
+            const modalTaskText = document.getElementById('modal-task-text');
+            const modalCompleteButton = document.getElementById('modal-complete-button');
+            const modalBreakdownButton = document.getElementById('modal-breakdown-button');
+            const modalDeleteButton = document.getElementById('modal-delete-button');
+
+            let tasks = [];
+            let currentDate = new Date(); // Hangi haftayı görüntülediğimizi takip eder
+
+            // Gemini API Sabitleri
+            const API_KEY = ""; // API key'i boş bırakın, sistem otomatik sağlayacaktır.
+            const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${API_KEY}`;
+            const GEMINI_SYSTEM_PROMPT = "Sen, büyük hedefleri veya görevleri küçük, eyleme geçirilebilir alt görevlere ayıran bir verimlilik asistanısın. Sadece istenen JSON formatında cevap ver. Görevler kısa ve net olmalı.";
+
+            // --- YENİ YARDIMCI FONKSİYON (TIMEZONE HATASINI DÜZELTMEK İÇİN) ---
+            /**
+             * Bir Date nesnesini yerel saat dilimine göre YYYY-MM-DD formatına çevirir.
+             * .toISOString() gibi UTC'ye çevirmez.
+             */
+            function getLocalDateString(date) {
+                const year = date.getFullYear();
+                const month = (date.getMonth() + 1).toString().padStart(2, '0');
+                const day = date.getDate().toString().padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            }
+
+            // Başlangıçta tarih ve saat inputlarını ayarla
+            // DÜZELTME: .toISOString() yerine getLocalDateString kullanıldı
+            taskDate.value = getLocalDateString(new Date());
+            taskStartTime.value = "09:00";
+            taskEndTime.value = "09:30";
+
+            // 1. Görevleri Yükle (localStorage'dan)
+            function loadTasks() {
+                const storedTasks = localStorage.getItem('tasks');
+                if (storedTasks) {
+                    tasks = JSON.parse(storedTasks);
+                }
+                renderCalendar();
+            }
+
+            // 2. Görevleri Kaydet (localStorage'a)
+            function saveTasks() {
+                localStorage.setItem('tasks', JSON.stringify(tasks));
+            }
+
+            // 3. Takvimi Ekrana Çiz (Render Et) - STICKY ÖZELLİĞİ EKLENDİ
+            function renderCalendar() {
+                calendarGrid.innerHTML = ''; // Takvimi temizle
+
+                const weekStart = getWeekStartDate(currentDate);
+                currentWeekDisplay.textContent = formatWeekDisplay(weekStart);
+
+                // A. Takvim Başlıklarını (Günler) Oluştur
+                // Köşe boşluğu (saatler için)
+                const cornerCell = document.createElement('div');
+                // Hem üste hem sola yapış (sticky)
+                cornerCell.className = "p-2 border-r border-b border-gray-200 dark:border-gray-700 sticky top-0 left-0 z-20 bg-white dark:bg-gray-800";
+                calendarGrid.appendChild(cornerCell);
+
+                // Gün başlıkları
+                for (let i = 0; i < 7; i++) {
+                    const day = addDays(weekStart, i);
+                    const headerCell = document.createElement('div');
+                    // Sadece üste yapış (sticky)
+                    headerCell.className = "p-2 text-center border-b border-r border-gray-200 dark:border-gray-700 sticky top-0 z-10 bg-white dark:bg-gray-800";
+                    headerCell.innerHTML = `
+                        <span class="font-semibold block">${day.toLocaleString('tr-TR', { weekday: 'short' })}</span>
+                        <span class="text-sm text-gray-500 dark:text-gray-400">${day.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit' })}</span>
+                    `;
+                    
+                    // DÜZELTME: new Date().toDateString() yerine getLocalDateString() ile karşılaştır
+                    if (getLocalDateString(day) === getLocalDateString(new Date())) {
+                        headerCell.classList.add("bg-indigo-100", "dark:bg-indigo-900");
+                    }
+                    calendarGrid.appendChild(headerCell);
+                }
+
+                // B. Zaman Dilimlerini ve Görev Hücrelerini Oluştur
+                // 00:00 - 23:30 arası, 30 dk aralıklarla (Tüm gün)
+                for (let hour = 0; hour < 24; hour++) {
+                    for (let minute = 0; minute < 60; minute += 30) {
+                        const timeSlot = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
+                        
+                        // Saat başlığı (ilk sütun)
+                        const timeCell = document.createElement('div');
+                        // Sadece sola yapış (sticky)
+                        timeCell.className = "p-1 text-right text-xs text-gray-400 dark:text-gray-500 border-r border-b border-gray-200 dark:border-gray-700 sticky left-0 z-10 bg-white dark:bg-gray-800";
+                        timeCell.textContent = timeSlot;
+                        calendarGrid.appendChild(timeCell);
+
+                        // O saate ait 7 günün hücreleri
+                        for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
+                            const cellDate = addDays(weekStart, dayIndex);
+                            // DÜZELTME: .toISOString() yerine getLocalDateString kullanıldı
+                            const cellDateString = getLocalDateString(cellDate);
+                            
+                            const taskCell = document.createElement('div');
+                            taskCell.className = "calendar-cell p-px border-r border-b border-gray-200 dark:border-gray-700 relative";
+                            taskCell.dataset.date = cellDateString;
+                            taskCell.dataset.time = timeSlot;
+
+                            // Bu hücreye ait görevleri bul (Sadece başlangıç saatine göre)
+                            // Karşılaştırma artık doğru: "2025-10-25" === "2025-10-25"
+                            const tasksForCell = tasks.filter(t => t.date === cellDateString && t.time === timeSlot);
+
+                            // Görevleri hücreye ekle
+                            tasksForCell.forEach(task => {
+                                const taskElement = createTaskElement(task);
+                                taskCell.appendChild(taskElement);
+                            });
+
+                            calendarGrid.appendChild(taskCell);
+                        }
+                    }
+                }
+            }
+
+            // 4. Yeni Görev HTML Elementi Oluştur (METİN EKLENDİ)
+            function createTaskElement(task) {
+                const taskDiv = document.createElement('div');
+                
+                // Görevin süresini hesapla
+                let durationSlots = 1;
+                if (task.endTime && task.time) {
+                    try {
+                        const [startHour, startMin] = task.time.split(':').map(Number);
+                        const [endHour, endMin] = task.endTime.split(':').map(Number);
+                        const durationMins = (endHour * 60 + endMin) - (startHour * 60 + startMin);
+                        if (durationMins > 0) {
+                            durationSlots = durationMins / 30;
+                        }
+                    } catch (e) { console.error("Saat ayrıştırma hatası:", e); }
+                }
+
+                // Stil ve içerik ekleme
+                taskDiv.className = `bg-indigo-600 dark:bg-indigo-700 rounded absolute z-5 cursor-pointer border border-indigo-800 dark:border-indigo-500 hover:opacity-80 ${task.completed ? 'opacity-40 line-through' : ''} flex flex-col p-1 overflow-hidden`;
+                taskDiv.dataset.id = task.id;
+                
+                // Görevin pozisyonunu ve yüksekliğini ayarla
+                taskDiv.style.top = '1px'; // p-px
+                taskDiv.style.left = '1px';
+                taskDiv.style.width = 'calc(100% - 2px)'; // p-px
+                
+                const slotHeightPx = 30; // .calendar-cell min-height ile eşleşmeli
+                const taskHeight = (durationSlots * slotHeightPx) - 2; // -2px (top/bottom p-px)
+                taskDiv.style.height = `${taskHeight}px`;
+
+                // Görev metnini ve saatini ekle (eğer sığıyorsa)
+                if (durationSlots >= 3) { // 90 dakika (3 slot) veya daha uzunsa
+                    const timeText = document.createElement('span');
+                    timeText.className = "text-xs font-semibold text-white/90";
+                    timeText.textContent = `${task.time} - ${task.endTime}`;
+                    
+                    const taskText = document.createElement('span');
+                    taskText.className = "text-xs text-white/80 break-words"; // Metin kaydırma
+                    taskText.textContent = task.text;
+                    
+                    taskDiv.appendChild(timeText);
+                    taskDiv.appendChild(taskText);
+                } else if (durationSlots >= 2) { // 60 dakika (2 slot) için sadece metin
+                     const taskText = document.createElement('span');
+                     taskText.className = "text-xs text-white/80 break-words"; // Metin kaydırma
+                     taskText.textContent = task.text;
+                     taskDiv.appendChild(taskText);
+                }
+                // 30 dakikalık (1 slot) görevler boş kalacak, sığmaz.
+
+                // Tıklama olayı
+                taskDiv.addEventListener('click', (e) => {
+                    e.stopPropagation(); // Hücreye tıklamayı engelle
+                    showTaskDetails(task.id);
+                });
+
+                return taskDiv;
+            }
+
+            // 5. Görev Ekleme
+            function addTask(e) {
+                e.preventDefault(); 
+                const text = taskInput.value.trim();
+                // DÜZELTME: Tarih zaten YYYY-MM-DD formatında, direkt alınır.
+                const date = taskDate.value;
+                const startTime = taskStartTime.value;
+                const endTime = taskEndTime.value;
+                
+                if (text === '' || date === '' || startTime === '' || endTime === '') {
+                    showError("Lütfen görev metni, tarih, başlangıç ve bitiş saati girin.");
+                    return;
+                }
+
+                if (endTime <= startTime) {
+                    showError("Bitiş saati, başlangıç saatinden sonra olmalıdır.");
+                    return;
+                }
+
+                const newTask = {
+                    id: Date.now().toString(),
+                    text: text,
+                    completed: false,
+                    date: date, // 'date' zaten doğru formatta
+                    time: startTime, 
+                    endTime: endTime
+                };
+
+                tasks.unshift(newTask);
+                taskInput.value = '';
+                
+                saveTasks();
+                renderCalendar();
+            }
+
+            // 6. Görevi Silme
+            function deleteTask(id) {
+                tasks = tasks.filter(task => task.id !== id);
+                saveTasks();
+                renderCalendar();
+            }
+
+            // 7. Görevi Tamamlama (İşaretleme)
+            function toggleTaskCompletion(id) {
+                const task = tasks.find(task => task.id === id);
+                if (task) {
+                    task.completed = !task.completed;
+                    saveTasks();
+                    renderCalendar();
+                }
+            }
+
+            // Olay Dinleyicileri
+            taskForm.addEventListener('submit', addTask);
+            prevWeekButton.addEventListener('click', () => changeWeek(-7));
+            nextWeekButton.addEventListener('click', () => changeWeek(7));
+
+            // Modal Olay Dinleyicileri
+            modalCloseButton.addEventListener('click', hideModal);
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    hideModal();
+                }
+            });
+            modalDeleteButton.addEventListener('click', deleteTaskFromModal);
+            modalCompleteButton.addEventListener('click', toggleTaskCompletionFromModal);
+            modalBreakdownButton.addEventListener('click', breakdownTaskFromModal);
+
+
+            // Başlangıçta görevleri yükle
+            loadTasks();
+
+            // --- Modal Fonksiyonları ---
+
+            function showTaskDetails(id) {
+                const task = tasks.find(t => t.id === id);
+                if (!task) return;
+
+                modal.dataset.currentId = id; 
+                modalTaskText.textContent = task.text;
+                modalTaskTime.textContent = `${task.date} | ${task.time} - ${task.endTime}`;
+                
+                if (task.completed) {
+                    modalCompleteButton.textContent = "Görevi Geri Al";
+                } else {
+                    modalCompleteButton.textContent = "Görevi Tamamla";
+                }
+
+                if (task.completed) {
+                    modalBreakdownButton.classList.add('hidden');
+                } else {
+                    modalBreakdownButton.classList.remove('hidden');
+                }
+
+                modal.classList.remove('hidden');
+            }
+
+            function hideModal() {
+                modal.classList.add('hidden');
+                modal.dataset.currentId = '';
+            }
+
+            function deleteTaskFromModal() {
+                const id = modal.dataset.currentId;
+                if (id) {
+                    deleteTask(id);
+                    hideModal();
+                }
+            }
+
+            function toggleTaskCompletionFromModal() {
+                const id = modal.dataset.currentId;
+                if (id) {
+                    toggleTaskCompletion(id);
+                    hideModal();
+                }
+            }
+
+            async function breakdownTaskFromModal() {
+                const id = modal.dataset.currentId;
+                const task = tasks.find(t => t.id === id);
+                if (task) {
+                    hideModal(); 
+                    await breakdownTask(task.id, task.text);
+                }
+            }
+
+
+            // --- Yardımcı Fonksiyonlar (Timezone düzeltmesi burada) ---
+
+            // Haftayı değiştir
+            function changeWeek(days) {
+                currentDate = addDays(currentDate, days);
+                renderCalendar();
+            }
+
+            // Verilen tarihin haftasının Pazartesi gününü bul
+            function getWeekStartDate(date) {
+                const d = new Date(date);
+                d.setHours(0, 0, 0, 0); 
+                const day = d.getDay(); 
+                const diff = d.getDate() - day + (day === 0 ? -6 : 1); 
+                return new Date(d.setDate(diff));
+            }
+
+            // Tarihe gün ekle/çıkar
+            function addDays(date, days) {
+                const result = new Date(date);
+                result.setDate(result.getDate() + days);
+                return result;
+            }
+
+            // Hafta başlığını formatla (Örn: "27 Eki - 02 Kas 2025")
+            function formatWeekDisplay(startDate) {
+                const endDate = addDays(startDate, 6);
+                const options = { month: 'short', day: '2-digit' };
+                const start = startDate.toLocaleString('tr-TR', options);
+                const end = endDate.toLocaleString('tr-TR', options);
+                return `${start} - ${end} ${startDate.getFullYear()}`;
+            }
+
+            // --- Gemini API Fonksiyonları ---
+
+            // 8. Hata Göster
+            function showError(message) {
+                errorMessage.textContent = `Hata: ${message}`;
+                errorMessage.classList.remove('hidden');
+                loadingIndicator.classList.add('hidden');
+                setTimeout(() => {
+                    errorMessage.classList.add('hidden');
+                }, 5000);
+            }
+
+            // 9. Gemini API'yi Çağır (Exponential Backoff ile)
+            async function callGeminiAPI(prompt, schema) {
+                loadingIndicator.classList.remove('hidden');
+                errorMessage.classList.add('hidden');
+                
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    systemInstruction: {
+                        parts: [{ text: GEMINI_SYSTEM_PROMPT }]
+                    },
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: schema,
+                    }
+                };
+
+                let retries = 0;
+                const maxRetries = 5;
+                while (retries < maxRetries) {
+                    try {
+                        const response = await fetch(API_URL, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        if (!response.ok) {
+                            throw new Error(`API hatası: ${response.statusText}`);
+                        }
+
+                        const result = await response.json();
+                        
+                        if (result.candidates && result.candidates.length > 0 &&
+                            result.candidates[0].content && result.candidates[0].content.parts &&
+                            result.candidates[0].content.parts.length > 0) {
+                            
+                            loadingIndicator.classList.add('hidden');
+                            return JSON.parse(result.candidates[0].content.parts[0].text);
+                        } else {
+                            throw new Error("API'den geçerli bir yanıt alınamadı.");
+                        }
+
+                    } catch (error) {
+                        retries++;
+                        if (retries >= maxRetries) {
+                            console.error("Maksimum deneme sayısına ulaşıldı.", error);
+                            showError("Akıllı asistana ulaşılamadı. Lütfen tekrar deneyin.");
+                            return null;
+                        }
+                        const delay = Math.pow(2, retries) * 1000;
+                        console.warn(`Deneme ${retries}/${maxRetries}. ${delay}ms sonra tekrar denenecek.`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                    }
+                }
+            }
+
+            // 10. Görevi Alt Adımlara Ayır
+            async function breakdownTask(id, taskText) {
+                console.log(`'${taskText}' görevi parçalanıyor...`);
+
+                const originalTask = tasks.find(t => t.id === id);
+                if (!originalTask) return;
+                
+                const parentDate = originalTask.date; 
+                const parentTime = originalTask.time;
+
+                const prompt = `Lütfen bu ana görevi 2 ila 5 adet basit, eyleme geçirilebilir alt göreve ayır: "${taskText}".`;
+                
+                const schema = {
+                    type: "OBJECT",
+                    properties: {
+                        "subtasks": {
+                            type: "ARRAY",
+                            items: { "type": "STRING" }
+                        }
+                    },
+                    propertyOrdering: ["subtasks"]
+                };
+
+                const result = await callGeminiAPI(prompt, schema);
+
+                if (result && result.subtasks && result.subtasks.length > 0) {
+                    const originalTaskIndex = tasks.findIndex(t => t.id === id);
+                    
+                    const newSubtasks = result.subtasks.map((subtaskText, index) => {
+                        return {
+                            id: Date.now().toString() + index,
+                            text: `  - ${subtaskText}`, 
+                            completed: false,
+                            date: parentDate,
+                            time: parentTime,
+                            endTime: originalTask.endTime 
+                        };
+                    });
+
+                    if (originalTaskIndex !== -1) {
+                        tasks.splice(originalTaskIndex + 1, 0, ...newSubtasks);
+                    } else {
+                        tasks.unshift(...newSubtasks);
+                    }
+
+                    saveTasks();
+                    renderCalendar();
+                } else if (result) {
+                    showError("Asistan bu görev için alt adım oluşturamadı.");
+                }
+            }
+        });
+    </script>
+</body>
+</html>
+
